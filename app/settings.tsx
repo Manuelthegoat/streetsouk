@@ -219,9 +219,21 @@ export default function SettingsScreen() {
         <View style={s.privacyNote}>
           <Ionicons name="lock-closed-outline" size={20} color={C.neon} />
           <Text style={s.rowDetail}>
-            Manage saved app data on this device. Clearing the cache removes saved content and images; they reload when you browse again.
+            Read how Street Souk uses and protects your information.
           </Text>
         </View>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push("/privacy-policy")}
+          style={s.action}
+        >
+          <Ionicons name="document-text-outline" size={20} color={C.neon} />
+          <View style={s.rowCopy}>
+            <Text style={s.rowTitle}>READ PRIVACY POLICY</Text>
+            <Text style={s.rowDetail}>What we collect, why, and how to contact us.</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={C.muted} />
+        </Pressable>
         <Pressable
           onPress={handleClearCache}
           disabled={clearing}
@@ -234,6 +246,20 @@ export default function SettingsScreen() {
           </View>
           <Ionicons name="chevron-forward" size={20} color={C.muted} />
         </Pressable>
+        {user ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push("/delete-account")}
+            style={s.action}
+          >
+            <Ionicons name="person-remove-outline" size={20} color="#FF6B6B" />
+            <View style={s.rowCopy}>
+              <Text style={[s.rowTitle, { color: "#FF6B6B" }]}>DELETE ACCOUNT</Text>
+              <Text style={s.rowDetail}>Permanently delete your account and app data.</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={C.muted} />
+          </Pressable>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );

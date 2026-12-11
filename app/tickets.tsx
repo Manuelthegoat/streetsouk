@@ -491,8 +491,17 @@ export function TicketsScreen({ inTab = false }: { inTab?: boolean }) {
   }
 
   const eventCurrency = selectedEvent?.currency ?? tickets[0]?.currency ?? "NGN";
+  const visibleTickets = tickets.filter(
+    (ticket) => ticket.status?.toUpperCase() !== "SALE_NOT_STARTED",
+  );
+  const ticketStatusLabel = (ticket: JetronTicket) => {
+    const status = ticket.status?.toUpperCase();
+    if (status === "SOLD_OUT" || ticket.quantityLeft === 0) return "SOLD OUT";
+    if (!status || status === "AVAILABLE") return "ADMIT ONE";
+    return status.replaceAll("_", " ");
+  };
   const ticketIsAvailable = (ticket: JetronTicket) =>
-    (!ticket.status || ticket.status.toLowerCase() === "available") &&
+    (!ticket.status || ticket.status.toUpperCase() === "AVAILABLE") &&
     (ticket.quantityLeft == null || ticket.quantityLeft > 0);
   const buttonLabel = ["CONTINUE TO DETAILS", "REVIEW ORDER", "CONTINUE TO PAYMENT"][step];
 
@@ -560,13 +569,13 @@ export function TicketsScreen({ inTab = false }: { inTab?: boolean }) {
                     <ActivityIndicator color={C.neon} />
                     <Text style={s.bodyCopy}>Loading passes…</Text>
                   </View>
-                ) : tickets.length === 0 && !error ? (
+                ) : visibleTickets.length === 0 && !error ? (
                   <View style={s.emptyCard}>
                     <Text style={s.ticketName}>Tickets aren’t on sale yet</Text>
                     <Text style={s.bodyCopy}>Check back soon for your pass.</Text>
                   </View>
                 ) : (
-                  tickets.map((ticket, index) => {
+                  visibleTickets.map((ticket, index) => {
                     const sku = ticketSku(ticket);
                     const available = ticketIsAvailable(ticket);
                     const count = quantities[sku] ?? 0;
@@ -582,7 +591,11 @@ export function TicketsScreen({ inTab = false }: { inTab?: boolean }) {
                         <View style={s.passTop}>
                           <View style={s.passText}>
                             <Text style={s.passEyebrow}>
-                              {available ? "STREET SOUK / ADMISSION" : "CURRENTLY UNAVAILABLE"}
+                              {available
+                                ? "STREET SOUK / ADMISSION"
+                                : ticketStatusLabel(ticket) === "SOLD OUT"
+                                  ? "CURRENTLY UNAVAILABLE"
+                                  : ticketStatusLabel(ticket)}
                             </Text>
                             <Text style={s.passName}>{ticket.name}</Text>
                             {!!ticket.description && (
@@ -603,7 +616,7 @@ export function TicketsScreen({ inTab = false }: { inTab?: boolean }) {
                         </View>
                         <View style={s.passBottom}>
                           <Text style={[s.stockLabel, !available && s.soldOut]}>
-                            {available ? "ADMIT ONE" : "SOLD OUT"}
+                            {ticketStatusLabel(ticket)}
                           </Text>
                           {available && !!sku && (
                             <View style={s.quantityControl}>

@@ -80,7 +80,6 @@ export default function RootLayout() {
               <Stack
                 screenOptions={{
                   statusBarHidden: false,
-                  statusBarStyle: "light",
                 }}
               >
                 <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -154,6 +153,14 @@ export default function RootLayout() {
                   name="edit-profile"
                   options={{ headerShown: false }}
                 />
+                <Stack.Screen
+                  name="privacy-policy"
+                  options={{ headerShown: false }}
+                />
+                <Stack.Screen
+                  name="delete-account"
+                  options={{ headerShown: false }}
+                />
                 <Stack.Screen name="zappie-debug" options={{ headerShown: false }} />
                 <Stack.Screen name="brand/[key]" options={{ headerShown: false }} />
               </Stack>
@@ -163,7 +170,7 @@ export default function RootLayout() {
           </ProfileProvider>
         </TicketOwnershipProvider>
       </AuthProvider>
-      <StatusBar style="light" hidden={false} />
+      <StatusBar hidden={false} />
     </ThemeProvider>
   );
 }

@@ -38,6 +38,9 @@ import { useEventVendors } from "@/hooks/use-event-vendors";
 import { useEventGallery } from "@/hooks/use-event-gallery";
 import { useAuth } from "@/context/auth-context";
 import { useTicketOwnership } from "@/context/ticket-ownership-context";
+import { lookupAttendeeTickets, type AttendeeTicket } from "@/lib/attendee-tickets";
+import QRCode from "react-native-qrcode-svg";
+import MapScreen from "@/app/map";
 
 const tabs = [
   "Tickets",
@@ -86,13 +89,6 @@ export default function EventDetailScreen() {
     else if (!pastEvent && activeTab === "Gallery") setActiveTab("Tickets");
     if (mapLocked && activeTab !== "Tickets") setActiveTab("Tickets");
   }, [activeTab, mapLocked, pastEvent]);
-
-  useEffect(() => {
-    if (!mapLocked || !event?.slug || !user?.id) return;
-    if (eventTicketOwnership === true) {
-      router.replace({ pathname: "/my-tickets", params: { eventSlug: event.slug } });
-    }
-  }, [event?.slug, eventTicketOwnership, mapLocked, router, user?.id]);
 
   return (
     <SafeAreaView style={s.safe}>
@@ -149,16 +145,31 @@ export default function EventDetailScreen() {
           </Pressable>
         ))}
       </ScrollView>}
-      <ScrollView
+      {activeTab === "Event Map" && !mapLocked ? (
+        <View style={s.mapTabContent}>
+          <MapScreen embedded />
+        </View>
+      ) : <ScrollView
         contentContainerStyle={mapLocked ? s.upcomingContent : s.content}
         showsVerticalScrollIndicator={false}
       >
         {mapLocked ? (
-          user && eventTicketOwnership !== false ? (
+          user && eventTicketOwnership === null ? (
             <View style={s.ownershipChecking}>
               <ActivityIndicator color={C.neon} />
               <Text style={s.upcomingFootnote}>CHECKING YOUR TICKETS</Text>
             </View>
+          ) : eventTicketOwnership === true ? (
+            <EventTicketContent
+              eventName={event?.title ?? "STREET SOUK 2026"}
+              eventDetail={[event?.date_label, event?.location].filter(Boolean).join("  ·  ")}
+              eventSlug={event?.slug}
+              hasTickets
+              unavailable={ticketsUnavailable}
+              unavailableLabel={ticketUnavailableLabel}
+              unavailableMessage={ticketUnavailableMessage}
+              onPress={() => router.push({ pathname: "/my-tickets", params: { eventSlug: event?.slug ?? "streetsouk-2026" } })}
+            />
           ) : <UpcomingEventLanding
             event={event}
             loading={eventLoading}
@@ -201,19 +212,6 @@ export default function EventDetailScreen() {
             )}
           </>
         )}
-        {activeTab === "Event Map" && !mapLocked && (
-          <Feature
-            icon="map-outline"
-            eyebrow="PLAN YOUR VISIT"
-            title="EVENT MAP"
-            body={
-              event?.description ??
-              "Explore the floor plan and find your way around."
-            }
-            action="OPEN EVENT MAP"
-            onPress={() => router.push("/map")}
-          />
-        )}
         {activeTab === "Schedule" && <ScheduleContent eventId={eventId} />}
         {activeTab === "Marketplace" && (
           <MarketplaceContent
@@ -225,15 +223,22 @@ export default function EventDetailScreen() {
         {activeTab === "FAQ" && <Faq eventId={eventId} />}
         {activeTab === "Live" && <LiveContent eventId={eventId} />}
         {activeTab === "Tickets" && (
-          <TicketFeature
+          <EventTicketContent
             eventName={event?.title ?? "STREET SOUK 2026"}
             eventDetail={[event?.date_label, event?.location]
               .filter(Boolean)
               .join("  ·  ")}
+            eventSlug={event?.slug}
+            hasTickets={eventTicketOwnership === true}
+            ownershipLoading={!!user && eventTicketOwnership === null}
             unavailable={ticketsUnavailable}
             unavailableLabel={ticketUnavailableLabel}
             unavailableMessage={ticketUnavailableMessage}
             onPress={() => {
+              if (eventTicketOwnership === true) {
+                router.push({ pathname: "/my-tickets", params: { eventSlug: event?.slug ?? "streetsouk-2026" } });
+                return;
+              }
               if (!user) {
                 router.push("/sign-in");
                 return;
@@ -249,7 +254,7 @@ export default function EventDetailScreen() {
           />
         )}
         </>}
-      </ScrollView>
+      </ScrollView>}
     </SafeAreaView>
   );
 }
@@ -364,34 +369,109 @@ function GalleryContent({ eventId }: { eventId: string | null }) {
   );
 }
 
-function Feature({
-  icon,
-  eyebrow,
-  title,
-  body,
-  action,
+function EventTicketContent({
+  eventName,
+  eventDetail,
+  eventSlug,
+  hasTickets,
+  ownershipLoading = false,
+  unavailable,
+  unavailableLabel,
+  unavailableMessage,
   onPress,
 }: {
-  icon: keyof typeof Ionicons.glyphMap;
-  eyebrow: string;
-  title: string;
-  body: string;
-  action: string;
+  eventName: string;
+  eventDetail: string;
+  eventSlug?: string;
+  hasTickets: boolean;
+  ownershipLoading?: boolean;
+  unavailable: boolean;
+  unavailableLabel: string;
+  unavailableMessage: string;
   onPress: () => void;
 }) {
-  return (
-    <View style={s.feature}>
-      <View style={s.featureIcon}>
-        <Ionicons name={icon} size={25} color={C.neon} />
+  const [ownedTickets, setOwnedTickets] = useState<AttendeeTicket[]>([]);
+  const [loadingTickets, setLoadingTickets] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+
+  useEffect(() => {
+    if (!hasTickets || !eventSlug) {
+      setOwnedTickets([]);
+      setLoadingTickets(false);
+      setLoadFailed(false);
+      return;
+    }
+    let active = true;
+    setLoadingTickets(true);
+    setLoadFailed(false);
+    lookupAttendeeTickets({ used: false, eventSlug, limit: 100 })
+      .then((page) => {
+        if (!active) return;
+        setOwnedTickets(page.items.flatMap((order) => order.tickets ?? []));
+      })
+      .catch(() => {
+        if (active) setLoadFailed(true);
+      })
+      .finally(() => {
+        if (active) setLoadingTickets(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [eventSlug, hasTickets]);
+
+  if (ownershipLoading || (hasTickets && loadingTickets)) {
+    return (
+      <View style={[s.ticketFeature, s.ticketStatusCard]}>
+        <ActivityIndicator color={C.neon} />
+        <Text style={s.ticketFeatureBody}>Checking your event pass...</Text>
       </View>
-      <Text style={s.eyebrow}>{eyebrow}</Text>
-      <Text style={s.featureTitle}>{title}</Text>
-      <Text style={s.body}>{body}</Text>
-      <Pressable style={s.button} onPress={onPress}>
-        <Text style={s.buttonText}>{action}</Text>
-        <Ionicons name="arrow-forward" size={18} color={C.ink} />
-      </Pressable>
-    </View>
+    );
+  }
+
+  if (hasTickets) {
+    const ticketsWithQr = ownedTickets.filter(
+      (ticket) => ticket.status === "VALID" && !!ticket.qrCode,
+    );
+    return (
+      <View style={[s.ticketFeature, s.ownedTicketFeature]}>
+        <Text style={s.ticketFeatureEyebrow}>YOUR STREET SOUK PASS</Text>
+        <Text style={s.ticketFeatureTitle}>YOU’RE ON THE LIST.</Text>
+        <Text style={s.ticketFeatureBody}>
+          {loadFailed
+            ? "We couldn’t load your entry code right now. Try refreshing your tickets."
+            : ticketsWithQr.length
+              ? "Show your valid pass at the venue entrance."
+              : "Your pass is confirmed. Your entry code is not available yet."}
+        </Text>
+        {ticketsWithQr.map((ticket) => (
+          <View key={ticket.id} style={s.eventQrTicket}>
+            <Text style={s.eventQrTicketName}>{ticket.name || "STREET SOUK PASS"}</Text>
+            <View style={s.eventQrFrame}>
+              <QRCode value={ticket.qrCode!} size={196} backgroundColor="#FFFFFF" color="#050505" />
+            </View>
+            <Text style={s.qrCaption}>Show this code at the venue entrance</Text>
+          </View>
+        ))}
+        {!ticketsWithQr.length && (
+          <Pressable accessibilityRole="button" onPress={onPress} style={s.ticketFeatureButton}>
+            <Text style={s.ticketFeatureButtonText}>VIEW MY TICKETS</Text>
+            <Ionicons name="arrow-forward" size={20} color={C.ink} />
+          </Pressable>
+        )}
+      </View>
+    );
+  }
+
+  return (
+    <TicketFeature
+      eventName={eventName}
+      eventDetail={eventDetail}
+      unavailable={unavailable}
+      unavailableLabel={unavailableLabel}
+      unavailableMessage={unavailableMessage}
+      onPress={onPress}
+    />
   );
 }
 
@@ -904,6 +984,7 @@ const s = StyleSheet.create({
   tabText: { color: C.muted, fontFamily: F.display, fontSize: 13 },
   tabTextActive: { color: C.neon },
   content: { padding: 18, paddingBottom: 40 },
+  mapTabContent: { flex: 1, minHeight: 0 },
   upcomingContent: { padding: 16, paddingBottom: 38 },
   ownershipChecking: { minHeight: 310, alignItems: "center", justifyContent: "center", gap: 14 },
   upcomingHero: {
@@ -1087,6 +1168,12 @@ const s = StyleSheet.create({
     borderColor: C.line,
     overflow: "hidden",
   },
+  ticketStatusCard: { minHeight: 220, alignItems: "center", justifyContent: "center", gap: 12 },
+  ownedTicketFeature: { alignItems: "flex-start" },
+  eventQrTicket: { alignSelf: "stretch", alignItems: "center", marginTop: 20, paddingTop: 16, borderTopWidth: 1, borderTopColor: C.line },
+  eventQrTicketName: { color: C.paper, fontFamily: F.display, fontSize: 18, marginBottom: 14 },
+  eventQrFrame: { padding: 9, borderRadius: 16, backgroundColor: "#FFFFFF" },
+  qrCaption: { color: C.muted, fontFamily: F.body, fontSize: 12, textAlign: "center", marginTop: 12 },
   ticketFeatureTop: {
     flexDirection: "row",
     alignItems: "flex-start",

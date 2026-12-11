@@ -41,7 +41,7 @@ const categoryFilters: { label: string; value: MapCategory | "ALL" }[] = [
 const defaultPlace = (places: MapPlace[]) =>
   places.find((place) => place.id === "main-entry") ?? places[0];
 
-export default function MapScreen() {
+export default function MapScreen({ embedded = false }: { embedded?: boolean }) {
   const { vendors } = useVendors();
   const places = useMemo(() => placesWithVendors(vendors), [vendors]);
   const { startingPoint, setStartingPoint } = useStreetSoukStore();
@@ -109,11 +109,9 @@ export default function MapScreen() {
   const mapWidth = mapSize.width * zoom;
   const mapHeight = mapSize.height * zoom;
 
-  return (
-    <SafeAreaView style={s.safe}>
-      <Header title="MAP" back />
+  const content = (
       <ScrollView
-        style={s.content}
+        style={embedded ? s.embeddedContent : s.content}
         contentContainerStyle={s.contentInner}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -332,6 +330,14 @@ export default function MapScreen() {
           Routes follow the generated floor plan. Follow event staff instructions for exits and accessible paths.
         </Text>
       </ScrollView>
+  );
+
+  if (embedded) return content;
+
+  return (
+    <SafeAreaView style={s.safe}>
+      <Header title="MAP" back />
+      {content}
     </SafeAreaView>
   );
 }
@@ -339,6 +345,7 @@ export default function MapScreen() {
 const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: C.bg },
   content: { flex: 1 },
+  embeddedContent: { flex: 1, backgroundColor: C.bg },
   contentInner: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 28 },
   search: {
     height: 52,
